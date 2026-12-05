@@ -1,84 +1,73 @@
-# Decomposition — three routes to a better shop
+# DECOMPOSITION — the task in named parts, before any code
 
-## The task in one paragraph
+**The task I am decomposing:** given the shop, obtain an ordering policy by each of three routes (order-up-to sweep, value iteration, Q-learning), score all three by one rule, see what changes when one condition of the shop changes, and recommend one route in writing.
 
-A one-product shop (shelf capacity 10 units, price 500 tenge, unit cost 300 tenge, holding cost 40 and shortage cost 100 per unit, random daily demand) needs a daily ordering policy: "given the stock on the shelf this morning, how many units do I order?" I must get such a policy in three different ways (an order-up-to sweep, value iteration, Q-learning), compare the three on the same shop under one scoring rule, change one condition (a delivery fee paid on every day with an order), and defend a choice in writing. The shop, the drivers and the scoring are supplied; I write value iteration's backup and Q-learning's choice and update.
+## 1. The subproblems
 
-## Subproblems
+I split the task into eight named subproblems. Each has one job.
 
-Each subproblem has one job and a clear boundary: what goes in, what comes out, what limits it, and what I assume.
+| # | Subproblem | What it does |
+|---|---|---|
+| S1 | The shop | Defines one day (stock, order, demand → reward, next stock). It gives a simulator, one day at a time, and the exact model (the transition table `P` and the expected rewards `R`). |
+| S2 | The scoring rule | Turns any policy into one number: its exact expected discounted return from the starting stock, in an endless shop. |
+| S3 | Route 1: order-up-to sweep | Tries every "order up to S" rule by simulation and keeps the best one. |
+| S4 | Route 2: value iteration | Repeats the one-step lookahead (the backup) on `P` and `R` until the values stop moving, then reads off the greedy policy. |
+| S5 | Route 3: Q-learning | Lives in the shop for a number of days, updates one table entry per day, and reads off the greedy policy. |
+| S6 | The comparison design | Runs S3, S4 and S5 on the same shop, γ and seeds and tabulates score, spread, regret, days and backups. |
+| S7 | The changed condition | Adds a delivery fee, finds where the best order-up-to rule loses, reruns S6 there, and gives the sweep and Q-learning the same number of days. |
+| S8 | The decision | Turns all tables (saved in `results.json`) into a recommendation, reversal conditions and limits, in `JUSTIFICATION.md`. |
 
-### S1. The shop (dynamics and reward)
-- **Inputs:** the shop's parameters (capacity, price, unit cost, holding cost, shortage cost, demand distribution, start stock, horizon, delivery fee `order_fixed_cost`).
-- **Outputs:** (a) a simulator that gives one day at a time (stock, order → reward, next stock); (b) the exact model: transition table `P[a, s, s2]` and expected rewards `R[s, a]`.
-- **Constraints:** an order must fit on the shelf (`0 .. capacity - stock`); the order arrives before demand (lead time zero); unmet demand is lost.
-- **Assumptions:** demand is independent from day to day and has the same distribution every day; prices are synthetic; the stock on the shelf is the whole state.
+**Overlap and completeness.** A reader can check the set by following the task sentence: "obtain a policy by each of three routes" is S3, S4, S5; "score all three by one rule" is S2 and S6; "see what changes when one condition changes" is S7; "recommend one route in writing" is S8; S1 is what everything else stands on. No two subproblems do the same work: the three routes differ only in what they need (a simulator, the model, or experience), and only S2 turns a policy into a number, so no route scores itself.
 
-### S2. The scoring rule
-- **Inputs:** a policy table, the shop, the discount factor γ.
-- **Outputs:** one number in tenge: the exact expected discounted return of that policy from the starting stock, in an endless shop.
-- **Constraints:** γ below 1; the same rule, the same γ and the same shop for every route.
-- **Assumptions:** an endless shop with discounting is a fair stand-in for a 100-day shop; because the score is computed exactly, it has no simulation noise, so differences between routes come from the routes, not from the judge.
+**Why not fewer.** A smaller set is possible (for example S2 and S6 could be merged). I kept them apart because the scoring rule must be identical for every route, and the comparison table (S6) can change (more seeds, more rows) without touching the rule. I kept S1's simulator and its exact model together as one subproblem, because both come from the same definition of a day and must agree.
 
-### S3. Route 1, the order-up-to sweep (uses a simulator only)
-- **Inputs:** the simulator, γ, the number of episodes per level, a seed.
-- **Outputs:** the best level S found and the policy "order up to S".
-- **Constraints:** it sees only noisy simulated returns; the same demand seeds are used for all levels.
-- **Assumptions:** a good policy has the form "bring the shelf up to S every morning".
+## 2. Inputs, outputs and data flow
 
-### S4. Route 2, value iteration (uses the model P and R)
-- **Inputs:** `P`, `R`, the legality mask, the current values `v`, γ, a stopping tolerance.
-- **Outputs:** the greedy policy for the converged values, and the number of backups it needed.
-- **Constraints:** orders that do not fit are ignored; stop when no state's value moves by more than the tolerance. My part is the backup: `q[s, a] = R[s, a] + γ · Σ P[a, s, s2] · v[s2]`.
-- **Assumptions:** the model is exactly right.
+**S1, the shop.** In: the shop's parameters (capacity, price, unit cost, holding cost, shortage cost: integers; `demand_probs`: a vector that sums to 1; start stock, horizon, delivery fee `order_fixed_cost`: integers). Out: a simulator (`reset`, `step`: stock `int`, order `int` → reward `float`, next stock `int`); `P` of shape (actions, states, states) and `R` of shape (states, actions); a boolean legality mask of shape (states, actions).
 
-### S5. Route 3, Q-learning (uses days of experience only)
-- **Inputs:** a stream of days (state, order, reward, next state), a budget of days, step size, exploration rate ε. It never sees `P` or `R`.
-- **Outputs:** the greedy policy of the learned table `Q`.
-- **Constraints:** an order that does not fit is never chosen; when the 100-day episode is cut by the calendar, the last update still looks ahead (truncation, not termination). My parts are the ε-greedy choice and the one-step update.
-- **Assumptions:** every legal (stock, order) pair gets tried often enough; the step size decays.
+**S2, the scoring rule.** In: a policy table of shape (states, actions) whose rows are probability distributions, the shop, γ below 1. Out: one `float`, the score in tenge.
 
-### S6. The comparison design
-- **Inputs:** the shop, γ = 0.95, ten fixed seeds, the three routes.
-- **Outputs:** one table: mean score, spread across seeds (sd, min, max), regret against the optimum, days used, backups.
-- **Constraints:** nothing may differ between the routes except the route.
-- **Assumptions:** ten seeds are enough to show how far one run can be trusted.
+**S3, the sweep.** In: the simulator, γ, the number of episodes per level, a seed. Out: the chosen level `S`, its policy table, and the number of days it used.
 
-### S7. The changed condition and the equal-days test
-- **Inputs:** a list of delivery fees; one chosen fee K > 0; a list of day budgets.
-- **Outputs:** (a) regret of the best order-up-to rule against the optimum for each fee; (b) the three routes at my fee; (c) Q-learning against the sweep at the same number of days.
-- **Constraints:** K must be one where the sweep clearly loses; the sweep needs at least two episodes per level, so for small budgets it uses more days than the budget (the table says how many).
-- **Assumptions:** one fee is enough to show the effect of a fixed ordering cost.
+**S4, value iteration.** In: `P`, `R`, the mask, current values `v` of shape (states,), γ, a tolerance. My part is the backup: it returns `q` of shape (states, actions). Out: the greedy policy table and the number of backups.
 
-### S8. The decision
-- **Inputs:** every table above, written to `results.json`.
-- **Outputs:** `JUSTIFICATION.md`: a recommended route for a named kind of manager, the principles behind each route, the conditions that would reverse the choice, and the limits of the comparison.
-- **Constraints:** every number I quote must be one my own notebook printed.
-- **Assumptions:** the shop manager cares about expected profit, not only about worst cases.
+**S5, Q-learning.** In: a stream of days (state, order, reward, next state), a budget of days, step size, ε. It never sees `P` or `R`. My parts: the ε-greedy choice (returns an order `int` that fits) and the update (changes one entry of `q` in place). Out: the greedy policy table and the number of days.
 
-## Data flow
+**S6, the comparison design.** In: the shop, γ, ten seeds, S3-S5. Out: a table with score mean, sd, min, max, regret, days and backups per route.
 
-```
-        S1 shop parameters ──► S1 simulator ───────────────┬──► S3 sweep ─────────┐
-              │                                            └──► S5 Q-learning ────┤
-              └──► S1 exact model (P, R) ──► S4 value iteration ───────────────────┤
-                                                                                   ▼
-                                                     policies ──► S2 scoring rule (same for all)
-                                                                                   │
-                                      S6 table (score, spread, regret, days) ◄─────┘
-                                                                                   │
-                      S7 change the fee, give the routes equal days ──► S6 again ──┤
-                                                                                   ▼
-                                                              results.json ──► S8 JUSTIFICATION.md
-```
+**S7, the changed condition.** In: a list of fees, a chosen fee K, a list of day budgets. Out: a table of regret against the fee, the S6 table at K, and a table of Q-learning against the sweep at equal days.
 
-The simulator is the only thing the sweep and Q-learning touch; the exact model is the only thing value iteration touches; the scoring rule is the only place where policies become numbers.
+**S8, the decision.** In: all tables, saved in `results.json`. Out: `JUSTIFICATION.md`.
 
-## How each part is checked
-- S4 and S5: the supplied self-checks (`check_bellman_backup`, `check_q_learning`) test my functions on small cases whose answer follows from the rules of the shop.
-- S2: by construction, value iteration's score is the optimum, so no route may score above it (regret is never meaningfully negative).
-- S6/S7: the same seeds, γ and shop for every row; results saved in `results.json`.
+**Data flow, in order.**
+1. S1 gives the simulator and the model.
+2. The simulator goes to S3 and S5; the model goes to S4 only.
+3. S3, S4 and S5 each give a policy table.
+4. S2 scores each policy table; S6 collects the scores.
+5. S7 changes the fee in S1 and goes back to step 1, then compares at equal days.
+6. S8 reads the saved tables.
 
-## One alternative split I considered and rejected
+**What each part does when something is wrong.** S1 refuses an order that does not fit on the shelf and a parameter set that is not a proper shop. S2 refuses γ of 1 or more (the endless sum would not exist). S4 stops with an error if `v` has not settled after the sweep limit, or if my backup returns the wrong shape or a non-finite value. S5 never chooses an order that does not fit (the mask removes it), and refuses γ of 1 or more. A policy table that puts weight on an order that does not fit is rejected when it is built. My backup and my choice and update are tested before any comparison is run, on small cases whose answer follows from the rules of the shop.
 
-**Split by route:** three self-contained pipelines (sweep, value iteration, Q-learning), each with its own simulation, its own evaluation and its own report. I rejected it for two reasons. First, each route would score its policy in its own way (simulated returns for the sweep, exact values for value iteration, a learning curve for Q-learning), so the three numbers would not be comparable, and a comparison under one rule is the point of the task. Second, the shop and its reward would be written three times, so one bug or one changed fee would have to be fixed in three places. The chosen split takes the shop (S1) and the scoring rule (S2) out as shared parts, so that the routes (S3-S5) differ in nothing else.
+## 3. Constraints, assumptions and the reason for the split
+
+**Constraints.**
+- S1: an order must fit on the shelf; lead time is zero; unmet demand is lost.
+- S2, S6: the shop, γ, the scoring rule and the ten seeds must be the same for all three routes; nothing but the route may differ.
+- S3: it may use only simulated returns, not the table. S4: it may use `P` and `R`, but no days. S5: it may use only days, never `P` or `R`.
+- S5: when the 100-day episode is cut by the calendar, the update still looks ahead (truncation, not termination).
+- S7: the fee must be above zero and chosen where the sweep clearly loses; the sweep needs at least two episodes per level, so for small budgets it uses more days than the budget.
+- S8: every number quoted must be one the notebook printed.
+
+**Assumptions, and where each matters.**
+- Demand is independent from day to day and has the same distribution every day (matters for S1, and for S4, which needs `P` to be right).
+- The stock on the shelf is the whole state (matters for S4 and S5; it holds because the lead time is zero).
+- An endless discounted shop is a fair stand-in for a 100-day shop (matters for S2).
+- Every legal (stock, order) pair gets tried often enough (matters for S5).
+- The best policy may be of the form "order up to S" (an assumption of S3 only; S7 tests it).
+
+**Why this split.** It makes the shop (S1) and the scoring rule (S2) shared parts, so that S3, S4 and S5 differ in nothing but the route, and the comparison is fair.
+
+**One alternative split I considered and rejected: split by route.** That would be three self-contained pipelines (sweep, value iteration, Q-learning), each with its own simulation, evaluation and report. I rejected it for two reasons. Each route would then score its policy in its own way (simulated returns for the sweep, exact values for value iteration, a learning curve for Q-learning), so the three numbers could not be compared, and a comparison under one rule is the point of the task. And the shop and its reward would be written three times, so a bug or a changed fee would have to be fixed in three places.
+
+**The one assumption that would hurt most if it were wrong:** that demand has the same distribution every day. Value iteration reads the model, so a wrong demand distribution gives a policy that is optimal for a shop that does not exist; the sweep and Q-learning would at least be measured on the same simulated shop, but they too would learn the wrong thing if the real demand drifts.
