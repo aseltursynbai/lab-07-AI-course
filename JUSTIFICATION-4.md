@@ -1,4 +1,4 @@
-# JUSTIFICATION — which route, and why
+# JUSTIFICATION - which route, and why
 
 **Short answer.** If a shop pays a delivery fee and can know its daily demand from past sales, I recommend **value iteration**. On my fee shop (K = 300) it finds the exact best result with zero days of experience. At the same time, the best order-up-to rule loses 1,896.2 tenge. If we cannot build a demand model, but we have a simulator, **Q-learning** is the second best choice: with 100,000 simulated days it got close to the best result (only 34.4 tenge difference on average). The **order-up-to sweep** is good enough only for a shop without a delivery fee.
 
