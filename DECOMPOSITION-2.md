@@ -1,4 +1,4 @@
-# DECOMPOSITION — the task in named parts, before any code
+# DECOMPOSITION - the task in named parts, before any code
 
 
 **The task:** *Given the shop, obtain an ordering policy by each of three routes
