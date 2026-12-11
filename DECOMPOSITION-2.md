@@ -1,11 +1,7 @@
 # DECOMPOSITION - the task in named parts, before any code
 
 
-**The task:** *Given the shop, obtain an ordering policy by each of three routes
-(order-up-to sweep, value iteration, Q-learning), score all three by one rule, see what changes when one
-condition of the shop changes, and recommend one route in writing.*
-
-
+**The objective:** *For the given store environment, derive an inventory ordering policy via three distinct methods (order-up-to sweep, value iteration, and Q-learning), evaluate all three using a unified metric, analyze how the outcomes shift when a single store parameter is altered, and provide a written recommendation for one approach.*
 ## 1. The subproblems
 
 (Dimension: Subproblem Identification and Boundaries.)
