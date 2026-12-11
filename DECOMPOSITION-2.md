@@ -20,12 +20,10 @@
 | S8 | **Record** | Saves all numbers from S5–S7 into `results.json` and notes if anything is missing. | given |
 | S9 | **Decide and justify** | Recommends one method for a specific type of shop manager, based on the numbers from S5–S7 and how each method works. Also explains what could change this decision and what our tests cannot prove. | me (JUSTIFICATION.md) |
 
-**Completeness check.** Every part of the main task matches one subproblem:
-"find a policy by three methods" → S2, S3, S4; "evaluate by one rule" → S1 (used for all); "compare" → S5;
-"change one condition" → S6, S7; "recommend in writing" → S9; "save the numbers" → S8.
-No subproblem is repeated in two rows, and every row has a clear job, so anyone reading this can see that nothing is forgotten.
+Completeness check. Each requirement of the primary objective maps directly to a distinct subproblem: "derive a policy via three approaches" → S2, S3, S4; "score using a single metric" → S1 (applied across all); "compare" → S5; "alter one condition" → S6, S7; "provide a written recommendation" → S9; "store the outputs" → S8. No subproblem is duplicated across multiple entries, and every row serves a specific purpose, ensuring full coverage without omissions.
+**Why not fewer parts.** S3a and S3b could be merged into a single "value iteration" module, just as S4a, S4b, and S4c could form one "Q-learning" block. They remain decoupled because they are authored separately and require distinct testing strategies: the components I implement (S3a, S4a, S4b) are standalone functions that can be verified independently (check_bellman_backup, check_q_learning), whereas the driver routines manage iteration loops, counters, and termination criteria. Evaluation (S1) is isolated from the algorithms so that no method scores its own output. Likewise, S6 and S7 are separated because S6 modifies the store mechanics while S7 adjusts the training day budget; merging them would alter two variables simultaneously.
 
-**Why not fewer parts.** S3a and S3b could be combined into one "value iteration" part, and S4a/S4b/S4c into one "Q-learning" part. I kept them separate because different people write them and we test them differently: the parts I write (S3a, S4a, S4b) are simple functions that can be tested by themselves (`check_bellman_backup`, `check_q_learning`), while the driver functions handle the loops, counters, and stopping rules. Scoring (S1) is separate from the methods so that no method can evaluate itself. S6 and S7 are separate because S6 changes the *shop* rules while S7 changes the *day budget*; putting them together would change two things at the same time.
+
 
 ## 2. Inputs, outputs and data flow
 
@@ -57,32 +55,31 @@ S1 shop + scoring ──► P, R, mask ──► S3a ⇄ S3b ──► VI policy
                                                       VI score = optimum ──► regret of each route
 S5 (fee 0) ──► S6 (fee K) ──► S7 (budgets at K) ──► S8 results.json ──► S9 JUSTIFICATION.md
 
-1. S1 creates the shop for a specific fee K.
-2. Each method gets only the information it is allowed to see (S3 gets the math model; S2 and S4 only use the simulator) and gives back a policy.
-3. Every policy is tested using the *same* `score_policy` function from S1. The VI score is the best possible (optimum); regret = optimum − score.
-4. S5 runs this on the basic shop from the lecture (K = 0), S6 runs it with the chosen K, and S7 tests different day budgets at fee K.
-5. S8 saves all the numbers; S9 writes the final report using only those numbers.
+1. S1 initializes the store environment for a given fee K.
+2. Each approach accesses only its permitted information (S3 accesses the mathematical model; S2 and S4 interact solely with the simulator) and outputs a policy.
+3. Every policy is evaluated via the *identical* `score_policy` function from S1. The VI score represents the theoretical maximum (optimum); regret = optimum − score.
+4. S5 executes this on the baseline store from the lecture (K = 0), S6 executes it using the selected fee K, and S7 evaluates varying day budgets under fee K.
+5. S8 records all metrics; S9 generates the final summary relying strictly on those recorded figures.
 
 **Wrong input or unusable result.**
-- S3a, S4a, and S4b are tested on small examples first; if any test fails, the rest of the code will not run.
-- S3b: if `V` does not stabilize before the max number of sweeps, we mark the policy as not converged and do not use it as the optimum.
-- If any method chooses an invalid order (one that does not fit on the shelf), the policy is wrong and we do not score it.
-- S4a must never pick an order outside `mask[s]`, even when exploring randomly or when two actions in `q[s]` have the same value.
-- If the difference between two methods is smaller than the random variation across seeds, S9 will say "no clear difference yet" instead of calling one a winner.
-- If someone picks K = 0 in S6, it is not allowed because the shop condition must actually change.
+- S3a, S4a, and S4b undergo verification on minimal test cases first; if any check fails, subsequent execution halts.
+- S3b: if `V` fails to converge within the maximum sweep limit, the policy is flagged as unconverged and excluded as the optimum.
+- If any approach selects an illegal order (exceeding shelf capacity), the policy is invalid and omitted from scoring.
+- S4a must never select an action outside `mask[s]`, whether during random exploration or when breaking ties among equal values in `q[s]`.
+- If the performance gap between two approaches falls within the random variance across seeds, S9 reports "no clear difference yet" rather than declaring a winner.
+- Setting K = 0 in S6 is prohibited, as the store parameters must genuinely change.
 
 ## 3. Constraints, assumptions and the reason for the split
 
 (Dimension: Constraints, Assumptions and Justification of the Split.)
 
 **Constraints.**
-- All methods: same shop, same γ = 0.95, same scoring rule (S1), and the same 10 seeds for methods that use randomness. (S2, S3, S4, S5)
-- S3 can see the model `P`, `R` but cannot simulate days; S2 and S4 can simulate days but cannot see `P`, `R`. (This is the main difference between the methods.)
-- S4a and S4b can only see what happens in one single day: `s, a, r, s'`.
-- Use only `numpy`, run in Colab in about 1 minute, no GPU, no external APIs. (all)
-- S6: K > 0, picked from our test table, with a clear reason why. S7: same number of days for both simulator methods; the sweep needs at least 2,200 days to run.
-- Every number in S9 must come from my own notebook run, clearly mentioning the shop (K), seeds, and days used.
-
+- All approaches: identical store, identical γ = 0.95, identical evaluation metric (S1), and the same 10 random seeds for stochastic methods. (S2, S3, S4, S5)
+- S3 accesses the transition model `P`, `R` without simulating days; S2 and S4 simulate days without accessing `P`, `R`. (This constitutes the core distinction between the approaches.)
+- S4a and S4b observe only single-day transitions: `s, a, r, s'`.
+- Rely exclusively on `numpy`, finish in Colab within roughly 1 minute, without GPU or external APIs. (all)
+- S6: K > 0, selected from our benchmark table with an explicit justification. S7: equal day budgets for both simulation-based approaches; the sweep requires at least 2,200 days to complete.
+- Every figure in S9 must originate from my own notebook execution, explicitly stating the store (K), seeds, and day counts used.
 **Assumptions.**
 
 | Assumption | Matters for |
@@ -95,8 +92,8 @@ S5 (fee 0) ──► S6 (fee K) ──► S7 (budgets at K) ──► S8 results
 | The default α, half-life, and ε for Q-learning work okay without extra tuning. | S4c, S7 |
 | Simulated days cost nothing, while real-world days are expensive (100,000 days is about 274 years). | S7, S9 |
 
-**Why this split.** Dividing the task this way matches what we need for a fair comparison: one common scoring rule (S1), separate parts for each method based on *what data they can use*, then experiments (S5–S7) that only change one variable at a time, and finally the written decision (S9). The functions I write are small and independent, so I can test each one separately, and a bug in one method will not break the others or change how scores are calculated.
+**Rationale for this decomposition.** Structuring the project this way supports an unbiased comparison: a single unified evaluation rule (S1), isolated modules for each approach determined by *the information accessible to them*, controlled experiments (S5–S7) that vary only one parameter at a time, and finally the written recommendation (S9). The functions I implement are compact and decoupled, allowing each component to be verified individually while ensuring that an error in one approach neither disrupts the others nor alters how scores are computed.
 
-**Rejected alternative: split by route, end to end.** We could make three completely separate pipelines ("sweep: build + run + test", "VI: build + run + test", "Q-learning: build + run + test"), where each one checks its own score. I decided not to do this because each method would measure itself differently (sweep by average simulation reward, Q-learning by its own Q-values, VI by `V`). That would make it impossible to compare them fairly, and we would have to write the fee change and budget tests three times. Using one shared scorer and shared tests keeps things fair and avoids repeating code.
+**Rejected alternative: end-to-end pipeline per method.** We could construct three completely standalone pipelines ("sweep: build + run + test", "VI: build + run + test", "Q-learning: build + run + test"), where each evaluates its own performance. I rejected this design because every approach would assess itself via a different metric (sweep via mean simulated reward, Q-learning via internal Q-values, VI via `V`). This would prevent an objective comparison and force us to duplicate the fee-variation and day-budget experiments three times. Relying on one shared evaluator and common test suite maintains fairness and eliminates redundant code.
 
-**Most dangerous assumption.** Assuming that we know the exact demand distribution and that it never changes. If this is wrong, value iteration will find the best policy for the *wrong* shop, and the simulator used by sweep and Q-learning will also be wrong. Then, what we call the "optimum" to measure regret would not actually be the best result in real life.
+**Most critical assumption.** Assuming that the exact demand distribution is known and stationary over time. If this premise fails, value iteration will compute the optimal policy for an *inaccurate* store model, and the simulator driving sweep and Q-learning will likewise be misaligned. Consequently, the benchmark labeled as the "optimum" for calculating regret would no longer represent the true best performance in practice.
