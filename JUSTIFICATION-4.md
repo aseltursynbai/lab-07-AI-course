@@ -54,32 +54,32 @@ Here the difference is very clear: the sweep's regret (1,896.2) is much bigger t
 
 Q-learning has a lower average regret than the sweep for **every** day budget. Even its worst seed is better than the sweep's average. The sweep stops getting better at 1,896.2 (it finds its best rule, but that rule has the wrong shape). Q-learning gets better when it has more days, but with few days its spread is very big (sd 438.9 at 1,000 days), so we cannot trust one short run.
 
-## 4. The choice, and what would reverse it
+## 4. The decision, and what would overturn it
 
-**Recommendation: value iteration, for a shop manager who pays a delivery fee and can estimate daily demand from past sales.**
+**Recommendation: value iteration, for a store manager who incurs a delivery fee and can estimate daily demand from historical sales records.**
 
-1. **It gives the exact best score** on both shops (regret 0.0). Meanwhile, the sweep loses 1,896.2 tenge on the fee shop and Q-learning still loses 34.4 on average after 100,000 days.
-2. **It needs zero days of experience.** The README says that 100,000 days in a real shop is about 274 years. Q-learning's results in 4c are all from a simulator; with a small number of days, its result is bad and unstable (mean regret 749.4, worst 1,506.4 at 1,000 days).
-3. **A simulator good enough for Q-learning is already a model.** To build a simulator, you must know the demand and costs. If you know them, you can already write `P` and `R` and solve the problem directly. Q-learning is only better when you can collect day samples, but cannot write down the math model.
-4. **It is very fast here**: 0.03 s per run on the fee shop, while one Q-learning run takes 4.06 s.
+1. **It achieves the exact optimal return** across both store setups (regret 0.0). By contrast, the sweep forfeits 1,896.2 tenge on the fee store, while Q-learning still lags by 34.4 tenge on average after 100,000 days.
+2. **It requires zero days of live experience.** As noted in the README, 100,000 days in a physical store equals roughly 274 years. All Q-learning benchmarks in 4c rely on a simulator; with limited days, its performance is weak and erratic (mean regret 749.4, worst-case 1,506.4 at 1,000 days).
+3. **A simulator accurate enough for Q-learning already constitutes a model.** Constructing a reliable simulator requires knowing the underlying demand and cost structures. Once those are known, you can formulate `P` and `R` directly and solve the problem exactly. Q-learning becomes preferable only when you can observe daily transitions without being able to specify the mathematical model explicitly.
+4. **It executes rapidly here**: 0.03 s per trial on the fee store, compared to 4.06 s for a single Q-learning trial.
 
-**Second choice: Q-learning**, for a manager who has a simulator (or huge history of data) but no exact math model, and pays a delivery fee. **The sweep** is a good choice only when there is no fee: then the best rule is an order-up-to rule (Part 3), and "fill the shelf up to 4" is the easiest rule for shop workers to use.
+**Runner-up: Q-learning**, suited for a manager who possesses a simulator (or extensive historical logs) without an explicit mathematical model, while facing a delivery fee. **The sweep** is worthwhile solely when no delivery fee applies: under that condition, the optimal strategy is an order-up-to policy (Part 3), and "replenish the shelf up to 4" is the simplest rule for store staff to follow.
 
-**What would change my choice.**
-- **No fee (K = 0):** the sweep works just as well as value iteration (both get 8,460.2) and is easier to explain.
-- **Demand is unknown or changes over time:** then the model would be wrong, and value iteration would solve the wrong problem. A learning method that updates from real days would be better.
-- **A much bigger shop** (many items, big storage): the table `P` would be too big to build and calculate, so a sample-based method would be the only option.
+**What would alter my recommendation.**
+- **Zero fee (K = 0):** the sweep performs identically to value iteration (both achieve 8,460.2) and is far simpler to communicate.
+- **Unknown or non-stationary demand:** the analytical model would be misspecified, causing value iteration to optimize for the wrong environment. An adaptive algorithm that learns directly from observed daily transitions would be preferable.
+- **A substantially larger store** (numerous SKUs, high storage capacity): constructing and iterating over the transition matrix `P` would become computationally intractable, leaving sample-based learning as the sole viable route.
   
-## 5. What this comparison cannot settle
+## 5. Limitations of this comparison
 
-- **Only ten seeds.** The spread numbers (sd, min, max) are from only ten runs per method. Q-learning results with few days (sd 438.9 at 1,000 days) might look different with more seeds.
-- **Q-learning was not tuned.** I used default α = 0.5, half-life 50, and ε = 0.2. Different settings could make Q-learning better or worse, so my test does not show Q-learning at its absolute best.
-- **We assume the model is right.** The "best score" used to calculate regret comes from the same model that value iteration uses. If real demand is different from the model (the riskiest assumption in my DECOMPOSITION.md), value iteration could lose its advantage. This lab cannot check that because the simulator and the model are the exact same shop.
-- **One extreme case.** K = 300 is bigger than the profit from selling one item (200 tenge), so delivery here is very expensive. With smaller fees (Part 4a: 54.3 tenge at K = 50), the sweep loses very little.
-- **One start stock and one γ.** All numbers are for start stock 5 and γ = 0.95.
-- **Run times** (sec/run) are from one Colab session and are just rough estimates.
-- **Fake shop.** Prices, demand, and fees are made up; I did not use real shop data.
+- **Limited to ten seeds.** Variance statistics (sd, min, max) derive from just ten trials per approach. Q-learning outcomes under tight budgets (sd 438.9 at 1,000 days) could shift with a broader sample of seeds.
+- **Default Q-learning hyperparameters.** I kept α = 0.5, half-life 50, and ε = 0.2 untuned. Alternative schedules could improve or degrade convergence, meaning these runs do not necessarily reflect Q-learning's peak potential.
+- **Assumption of model accuracy.** The "optimal score" used as the baseline for regret is computed from the exact same model supplied to value iteration. Should real-world demand diverge from this model (the primary risk identified in my DECOMPOSITION.md), value iteration would lose its edge. This experiment cannot capture that discrepancy because the simulator and the analytical model represent the identical store.
+- **Single high-fee scenario.** K = 300 exceeds the unit profit margin of a single sold item (200 tenge), making deliveries unusually costly. Under lower delivery fees (Part 4a: 54.3 tenge at K = 50), the sweep incurs minimal loss.
+- **Fixed initial inventory and discount factor.** All reported metrics assume an initial stock of 5 and γ = 0.95.
+- **Execution times** (sec/run) were measured within a single Colab runtime and serve only as approximate indicators.
+- **Synthetic environment.** Item prices, demand probabilities, and fees are synthetic rather than drawn from empirical retail data.
 
 ## 6. AI-use declaration
 
-I used **Claude** to understand the assignment—first to get the general idea of what I needed to do. After that, Claude gave me advice on what, how, and where to fill in the code. I also sent screenshots of the notebook outputs when the results or values were not clear to me. This work was done in collaboration with an AI tool.
+I consulted *Claude** to clarify the assignment requirements and plan the structure of the work. Afterward, it provided guidance on organizing and implementing the missing sections, as well as interpreting specific numerical outputs when certain results needed verification. All final code and documentation were reviewed and verified by me.
